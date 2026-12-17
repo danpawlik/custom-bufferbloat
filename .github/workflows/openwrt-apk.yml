@@ -1,0 +1,87 @@
+name: OpenWrt APK packages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to attach packages to
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  OPENWRT_VERSION: 25.12.6
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  build:
+    name: ${{ matrix.target }}/${{ matrix.subtarget }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86, subtarget: 64 }
+          - { target: x86, subtarget: generic }
+          - { target: armsr, subtarget: armv8 }
+          - { target: armsr, subtarget: armv7 }
+          - { target: mediatek, subtarget: filogic }
+          - { target: bcm27xx, subtarget: bcm2711 }
+          - { target: bcm27xx, subtarget: bcm2712 }
+          - { target: mvebu, subtarget: cortexa9 }
+          - { target: ipq40xx, subtarget: generic }
+          - { target: ath79, subtarget: generic }
+          - { target: ramips, subtarget: mt7621 }
+          - { target: octeon, subtarget: generic }
+          - { target: loongarch64, subtarget: generic }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || github.sha }}
+
+      - name: Set package version from release tag
+        run: |
+          version="${TAG#v}"
+          sed -i -E "s/^PKG_VERSION:=.*/PKG_VERSION:=${version}/; s/^PKG_RELEASE:=.*/PKG_RELEASE:=1/" bufferbloat-test/Makefile
+          grep -E '^PKG_(VERSION|RELEASE):' bufferbloat-test/Makefile
+
+      - name: Install SDK prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential gawk unzip file libncurses-dev zlib1g-dev zstd
+
+      - name: Build APK with OpenWrt SDK
+        run: |
+          base="https://downloads.openwrt.org/releases/${OPENWRT_VERSION}/targets/${{ matrix.target }}/${{ matrix.subtarget }}"
+          sdk=$(curl -fsSL "$base/" | grep -oE 'openwrt-sdk-[^"<>]+Linux-x86_64\.tar\.zst' | head -n1)
+          test -n "$sdk"
+          echo "SDK: $sdk"
+          curl -fL --retry 3 -o /tmp/sdk.tar.zst "$base/$sdk"
+          mkdir -p /tmp/sdk
+          tar --zstd -xf /tmp/sdk.tar.zst -C /tmp/sdk --strip-components=1
+
+          cd /tmp/sdk
+          cp feeds.conf.default feeds.conf
+          echo "src-link local ${GITHUB_WORKSPACE}" >> feeds.conf
+          ./scripts/feeds update packages local
+          ./scripts/feeds install -p local bufferbloat-test
+          ./scripts/feeds install golang
+          make defconfig
+          make -j"$(nproc)" package/feeds/local/bufferbloat-test/compile V=w
+
+          mkdir -p "${GITHUB_WORKSPACE}/release"
+          for apk in bin/packages/*/local/bufferbloat-test-*.apk; do
+            arch=$(basename "$(dirname "$(dirname "$apk")")")
+            name=$(basename "$apk" .apk)
+            cp "$apk" "${GITHUB_WORKSPACE}/release/${name}-${arch}.apk"
+          done
+          ls -lh "${GITHUB_WORKSPACE}/release"
+
+      - name: Attach APK to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" release/*.apk --clobber

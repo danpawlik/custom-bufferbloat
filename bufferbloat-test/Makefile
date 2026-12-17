@@ -21,6 +21,7 @@ PKG_LICENSE:=MIT
 
 PKG_BUILD_DEPENDS:=golang/host
 PKG_BUILD_PARALLEL:=1
+PKG_BUILD_FLAGS:=no-mips16
 
 # The Go module lives at the repository root; this Makefile is in bufferbloat-test/.
 GO_PKG:=github.com/openwrt-builder/custom-bufferbloat
