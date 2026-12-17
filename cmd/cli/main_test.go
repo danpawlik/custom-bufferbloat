@@ -8,6 +8,7 @@ import (
 	"github.com/openwrt-builder/custom-bufferbloat/internal/metrics"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -66,6 +67,54 @@ func TestPhaseDeadlineCancelsLoadAndProbe(t *testing.T) {
 	}
 	if stats.upBytes != 4096 || stats.failures != 0 || stats.loadErrors != 0 {
 		t.Fatalf("%+v", stats)
+	}
+}
+
+func TestUDPProbesSendWithoutWaitingForReplies(t *testing.T) {
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	go func() {
+		buf := make([]byte, 2048)
+		for {
+			n, from, err := pc.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			data := append([]byte(nil), buf[:n]...)
+			go func() {
+				time.Sleep(100 * time.Millisecond)
+				_, _ = pc.WriteTo(data, from)
+			}()
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	stats := collectUDP(ctx, pc.LocalAddr().String())
+	if stats.attempts < 15 {
+		t.Fatalf("attempts=%d; probes waited for replies", stats.attempts)
+	}
+	if len(stats.samples) == 0 {
+		t.Fatal("no replies sampled")
+	}
+}
+
+func TestDeriveUDPAddrUsesDocumentedDefault(t *testing.T) {
+	for _, tc := range []struct {
+		base, want string
+	}{
+		{"http://example.com:80", "example.com:8081"},
+		{"http://example.com:8080", "example.com:8081"},
+		{"http://example.com:9090/base", "example.com:8081"},
+		{"https://example.com", "example.com:8081"},
+		{"http://[::1]:8080", "[::1]:8081"},
+		{"not a url", "127.0.0.1:8081"},
+	} {
+		if got := deriveUDPAddr(tc.base); got != tc.want {
+			t.Errorf("deriveUDPAddr(%q)=%q want %q", tc.base, got, tc.want)
+		}
 	}
 }
 

@@ -10,22 +10,18 @@ import (
 func TestEcho(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go Run(ctx, "127.0.0.1:0")
-	// bind ephemeral port ourselves to discover it, then run server on it
 	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	addr := pc.LocalAddr().String()
-	pc.Close()
-	go Run(ctx, addr)
-	time.Sleep(20 * time.Millisecond)
-	conn, err := net.Dial("udp", addr)
+	done := make(chan error, 1)
+	go func() { done <- Serve(ctx, pc) }()
+	conn, err := net.Dial("udp", pc.LocalAddr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(time.Second))
+	_ = conn.SetDeadline(time.Now().Add(time.Second))
 	msg := []byte("hello-udp")
 	if _, err := conn.Write(msg); err != nil {
 		t.Fatal(err)
@@ -37,5 +33,14 @@ func TestEcho(t *testing.T) {
 	}
 	if string(buf[:n]) != string(msg) {
 		t.Fatalf("echo %q want %q", buf[:n], msg)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("echo did not stop")
 	}
 }

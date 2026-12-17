@@ -177,6 +177,20 @@ test('grade helpers expose six distinct colors and margin to next grade', () => 
   assert.equal(info.label, '—');
 });
 
+test('grade thresholds expose one source of truth', () => {
+  const { gradeForIncrease } = require('./results.js');
+  for (const [ms, grade] of [[0, 'A+'], [4.9, 'A+'], [5, 'A'], [30, 'B'], [60, 'C'], [200, 'D'], [400, 'F'], [NaN, '—'], [-1, '—'], [Infinity, 'F']]) {
+    assert.equal(gradeForIncrease(ms), grade, String(ms));
+  }
+});
+
+test('overall ring percent uses the worst finite increase and clamps', () => {
+  const { ringPercent } = require('./results.js');
+  assert.equal(ringPercent([10, 20, 30]), 7.5);
+  assert.equal(ringPercent([NaN, -1, 800]), 100);
+  assert.equal(ringPercent([]), 0);
+});
+
 test('withheld grade handles Infinity and negative as incomplete', () => {
   const { gradeInfo } = require('./results.js');
   for (const v of [Infinity, -Infinity, -1, -0.1]) {

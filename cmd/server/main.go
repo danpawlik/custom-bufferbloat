@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -26,14 +27,13 @@ func main() {
 
 	l := lock.New(*maxConcurrent, *lockTTL)
 	api := handlers.New(l, *streams, *upStreams, *maxConcurrent)
-	api.UDPAddr = *udpListen
 	if *udpListen != "" {
-		go func() {
-			log.Printf("udp echo listening on %s", *udpListen)
-			if err := udpecho.Run(context.Background(), *udpListen); err != nil {
-				log.Printf("udp echo: %v", err)
-			}
-		}()
+		addr, err := startUDP(context.Background(), *udpListen)
+		if err != nil {
+			log.Fatalf("udp echo: %v", err)
+		}
+		api.UDPAddr = addr
+		log.Printf("udp echo listening on %s", addr)
 	}
 
 	mux := http.NewServeMux()
@@ -61,6 +61,23 @@ func main() {
 	if err := srv.ListenAndServe(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func startUDP(ctx context.Context, addr string) (string, error) {
+	if addr == "" {
+		return "", nil
+	}
+	pc, err := net.ListenPacket("udp", addr)
+	if err != nil {
+		return "", err
+	}
+	bound := pc.LocalAddr().String()
+	go func() {
+		if err := udpecho.Serve(ctx, pc); err != nil {
+			log.Printf("udp echo: %v", err)
+		}
+	}()
+	return bound, nil
 }
 
 func envOr(key, fallback string) string {

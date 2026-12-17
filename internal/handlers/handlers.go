@@ -99,12 +99,12 @@ func (s *Server) UDPPing(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "udp disabled", http.StatusServiceUnavailable)
 		return
 	}
-	if id := sessionFrom(r); id != "" {
-		_ = s.Lock.Touch(id)
+	if _, ok := s.requireSession(w, r); !ok {
+		return
 	}
 	// Minimal probe via loopback UDP to the echo port: browser cannot send raw UDP,
 	// so we proxy a single UDP round-trip server-side to observe UDP loss under load.
-	conn, err := net.Dial("udp", "127.0.0.1:"+udpPort(s.UDPAddr))
+	conn, err := net.Dial("udp", udpDialAddr(s.UDPAddr))
 	if err != nil {
 		http.Error(w, "udp dial failed", http.StatusBadGateway)
 		return
@@ -128,12 +128,18 @@ func (s *Server) UDPPing(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"udp": true, "rtt_ms": rttMs})
 }
 
-func udpPort(addr string) string {
-	_, port, err := net.SplitHostPort(addr)
+func udpDialAddr(addr string) string {
+	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return addr
 	}
-	return port
+	switch host {
+	case "", "0.0.0.0":
+		host = "127.0.0.1"
+	case "::":
+		host = "::1"
+	}
+	return net.JoinHostPort(host, port)
 }
 
 func (s *Server) Ping(w http.ResponseWriter, r *http.Request) {

@@ -517,28 +517,6 @@ body {
   margin-bottom: 0.55rem;
 }
 
-.bloat-meter {
-  height: 6px;
-  background: #18222c;
-  border-radius: 99px;
-  overflow: hidden;
-}
-
-.bloat-fill {
-  height: 100%;
-  width: 0%;
-  border-radius: 99px;
-  background: linear-gradient(90deg, var(--ok), var(--warn), var(--bad));
-  transition: width 0.7s cubic-bezier(0.2, 0.9, 0.2, 1);
-}
-
-.bloat-label {
-  display: block;
-  margin-top: 0.45rem;
-  font-family: var(--mono);
-  font-size: 0.78rem;
-  color: var(--muted);
-}
 .grade-scale {
   display: flex;
   gap: 4px;

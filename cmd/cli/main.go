@@ -650,12 +650,6 @@ func deriveUDPAddr(baseURL string) string {
 	if host == "" {
 		host = "127.0.0.1"
 	}
-	port := u.Port()
-	if port != "" {
-		if n, err := net.LookupPort("tcp", port); err == nil {
-			return net.JoinHostPort(host, fmt.Sprintf("%d", n+1))
-		}
-	}
 	return net.JoinHostPort(host, "8081")
 }
 
@@ -671,31 +665,65 @@ func collectUDP(ctx context.Context, addr string) udpStats {
 		interval = 20 * time.Millisecond
 	}
 	payload := make([]byte, udpSize)
+	pending := make(map[uint32]time.Time)
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		buf := make([]byte, 2048)
+		for {
+			n, err := conn.Read(buf)
+			if err != nil {
+				return
+			}
+			if n < 4 {
+				continue
+			}
+			seq := binary.BigEndian.Uint32(buf[0:4])
+			mu.Lock()
+			sent, ok := pending[seq]
+			if ok {
+				delete(pending, seq)
+			}
+			mu.Unlock()
+			if !ok {
+				continue
+			}
+			rttMs := float64(time.Since(sent).Microseconds()) / 1000
+			mu.Lock()
+			st.samples = append(st.samples, rttMs)
+			mu.Unlock()
+		}
+	}()
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
+			// Give late replies a short drain window without stalling the phase.
+			_ = conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+			wg.Wait()
+			mu.Lock()
+			st.failures = st.attempts - len(st.samples)
+			if st.failures < 0 {
+				st.failures = 0
+			}
+			mu.Unlock()
 			return st
 		case <-ticker.C:
+			seq := uint32(st.attempts)
+			binary.BigEndian.PutUint32(payload[0:4], seq)
+			binary.BigEndian.PutUint64(payload[4:12], uint64(time.Now().UnixNano()))
+			mu.Lock()
+			pending[seq] = time.Now()
+			mu.Unlock()
+			st.attempts++
+			if _, err := conn.Write(payload); err != nil {
+				mu.Lock()
+				delete(pending, seq)
+				mu.Unlock()
+			}
 		}
-		seq := uint32(st.attempts)
-		binary.BigEndian.PutUint32(payload[0:4], seq)
-		binary.BigEndian.PutUint64(payload[4:12], uint64(time.Now().UnixNano()))
-		st.attempts++
-		_ = conn.SetDeadline(time.Now().Add(800 * time.Millisecond))
-		t0 := time.Now()
-		if _, err := conn.Write(payload); err != nil {
-			st.failures++
-			continue
-		}
-		buf := make([]byte, 2048)
-		n, err := conn.Read(buf)
-		if err != nil || n < 4 || binary.BigEndian.Uint32(buf[0:4]) != seq {
-			st.failures++
-			continue
-		}
-		rttMs := float64(time.Since(t0).Microseconds()) / 1000
-		st.samples = append(st.samples, rttMs)
 	}
 }

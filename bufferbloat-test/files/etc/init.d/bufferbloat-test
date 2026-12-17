@@ -21,6 +21,13 @@ start_service() {
 			''|*[!0-9]*|0*) echo 'bufferbloat-test: counts and lock_ttl must be positive integers without leading zeros' >&2; return 1 ;;
 		esac
 	done
+	case "$lock_ttl" in
+		??????*) echo 'bufferbloat-test: lock_ttl must be at most 86400' >&2; return 1 ;;
+	esac
+	if [ "$lock_ttl" -gt 86400 ]; then
+		echo 'bufferbloat-test: lock_ttl must be at most 86400' >&2
+		return 1
+	fi
 
 	procd_open_instance
 	procd_set_param command "$PROG" -listen "$listen" -udp-listen "$udp_listen" \

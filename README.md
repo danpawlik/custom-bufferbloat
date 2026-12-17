@@ -191,7 +191,8 @@ Service settings live in `/etc/config/bufferbloat-test`, in the named section `m
 | `max_concurrent` | `1` | Simultaneous test sessions |
 | `download_streams` | `4` | Initial download stream count |
 | `upload_streams` | `2` | Initial upload stream count |
-| `lock_ttl` | `90` | Session expiry in seconds; positive integer |
+| `lock_ttl` | `90` | Session expiry in seconds; positive integer (max 86400) |
+| `udp_listen` | `''` | UDP echo bind address; empty disables UDP probes |
 
 Counts must be positive integers. Calibration still caps browser/CLI streams at five
 for download, three for upload, and five total for bidirectional tests.
@@ -205,7 +206,7 @@ uci commit bufferbloat-test
 
 The package preserves this configuration on upgrades and registers a procd config-reload
 trigger. Direct foreground runs use CLI flags instead of UCI. Validate the service wiring
-on a development machine with `python3 scripts/test-openwrt-config.py`.
+on a development machine with `go test ./...`.
 
 **Note:** With the server on the router and the browser on LAN, you mostly measure **LAN/Wi‑Fi ↔ router**, not ISP bufferbloat. For ISP-path results, run the server on a **VPS**.
 
@@ -242,7 +243,7 @@ Use a new session for each run. These in-memory counters are not saved test resu
 Env overrides: `LISTEN`, `UDP_LISTEN`, `MAX_CONCURRENT`, `DOWNLOAD_STREAMS`, `UPLOAD_STREAMS`.
 
 Optional UDP probes at ~100 kbps (VoWiFi-sized packets) for loss/jitter under load:
-`./dist/bufferbloat-test -listen :8080 -udp-listen :8081` (disabled by default). Browser and CLI can then include UDP probes during the scored phases — CLI via `-udp`, browser via the **Test setup** checkbox. CLI defaults to `<host>:8081`; override with `-udp-addr host:port`. Server logs `test begin/end: session=… remote=192.168.1.5` with the client IP.
+`./dist/bufferbloat-test -listen :8080 -udp-listen :8081` (disabled by default). CLI `-udp` sends real UDP to the server echo and defaults to `<host>:8081` (override with `-udp-addr host:port`). Browser UDP probes measure the server's local UDP echo only; use the CLI for network-path UDP probes. Server logs `test begin/end: session=… remote=192.168.1.5` with the client IP.
 
 Upload uses fewer parallel streams by default: generating/sending bodies is **client-CPU heavy** and can inflate latency samples if the browser is saturated.
 

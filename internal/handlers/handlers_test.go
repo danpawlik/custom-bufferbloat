@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,6 +28,49 @@ func beginSession(t *testing.T, s *Server, id string) {
 	s.Begin(rr, req)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("begin status=%d body=%s", rr.Code, rr.Body.String())
+	}
+}
+
+func startTestUDPEcho(t *testing.T, addr string) string {
+	t.Helper()
+	pc, err := net.ListenPacket("udp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pc.Close() })
+	go func() {
+		buf := make([]byte, 2048)
+		for {
+			n, from, err := pc.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			_, _ = pc.WriteTo(buf[:n], from)
+		}
+	}()
+	return pc.LocalAddr().String()
+}
+
+func TestUDPPingUsesConfiguredBindAddress(t *testing.T) {
+	s := testServer()
+	s.UDPAddr = startTestUDPEcho(t, "127.0.0.2:0")
+	beginSession(t, s, "udp")
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/udp/ping", nil)
+	req.Header.Set("X-Session-Id", "udp")
+	s.UDPPing(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestUDPPingRequiresSession(t *testing.T) {
+	s := testServer()
+	s.UDPAddr = startTestUDPEcho(t, "127.0.0.1:0")
+	rr := httptest.NewRecorder()
+	s.UDPPing(rr, httptest.NewRequest(http.MethodGet, "/udp/ping", nil))
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("status=%d body=%s", rr.Code, rr.Body.String())
 	}
 }
 

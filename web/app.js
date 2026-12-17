@@ -38,12 +38,6 @@
     gradeDown: document.querySelector("#gradeDown .grade"),
     gradeUp: document.querySelector("#gradeUp .grade"),
     gradeBi: document.querySelector("#gradeBi .grade"),
-    bloatDown: document.getElementById("bloatDown"),
-    bloatUp: document.getElementById("bloatUp"),
-    bloatBi: document.getElementById("bloatBi"),
-    bloatDownLabel: document.getElementById("bloatDownLabel"),
-    bloatUpLabel: document.getElementById("bloatUpLabel"),
-    bloatBiLabel: document.getElementById("bloatBiLabel"),
     latencyGauge: document.getElementById("latencyGauge"),
     speedGauge: document.getElementById("speedGauge"),
   };
@@ -137,16 +131,6 @@
     return sorted[idx];
   }
 
-  function gradeForIncrease(ms) {
-    if (!(ms >= 0) || Number.isNaN(ms)) return "—";
-    if (ms < 5) return "A+";
-    if (ms < 30) return "A";
-    if (ms < 60) return "B";
-    if (ms < 200) return "C";
-    if (ms < 400) return "D";
-    return "F";
-  }
-
   const GRADE_RANK = { "A+": 0, A: 1, B: 2, C: 3, D: 4, F: 5, "—": 6 };
 
   function worseGrade(a, b) {
@@ -214,7 +198,7 @@
         if (udpInput) {
           udpInput.disabled = !udpAvailable;
           const help = document.getElementById("udpHelp");
-          if (help) help.textContent = udpAvailable ? "Extra ~100 kbps UDP pings via server UDP echo (needs -udp-listen)." : "Server UDP disabled — start with -udp-listen :8081 to enable.";
+          if (help) help.textContent = udpAvailable ? "Server-side UDP echo only; use CLI -udp for network-path UDP probes." : "Server UDP disabled — start with -udp-listen :8081 to enable.";
         }
       }
     } catch (_) {}
@@ -471,11 +455,6 @@
       F: "Bad — latency collapses when busy",
     };
     return map[g] || "Incomplete sample";
-  }
-
-  function bloatWidth(incMs) {
-    if (!(incMs >= 0) || Number.isNaN(incMs)) return 0;
-    return Math.min(100, (incMs / 400) * 100);
   }
 
   async function beginTest(id) {
@@ -829,7 +808,7 @@
       const reasons = TestResults.quality(idle, stats, downLoad, upLoad);
       if (reasons.length) warnings.push(name + ": " + reasons.join("; ") + ". Grade withheld.");
       if (stats.failures) warnings.push(name + ": HTTP probe failures; latency uses successful probes only.");
-      return reasons.length || runWarnings.length ? "—" : gradeForIncrease(inc);
+      return reasons.length || runWarnings.length ? "—" : TestResults.gradeForIncrease(inc);
     }
     const gDown = checkedGrade(down, true, false, downInc, "Download");
     const gUp = checkedGrade(up, false, true, upInc, "Upload");
@@ -843,10 +822,7 @@
     if (el.gradeCaption) el.gradeCaption.textContent = gradeCaption(gAll);
     if (el.gradeOverallCard) {
       el.gradeOverallCard.className = "medal " + gradeClass(gAll);
-      const ringPct = gAll === "—" ? 0 : (() => {
-        const worseInc = [downInc, upInc, biInc].filter(v => Number.isFinite(v) && v >= 0).reduce((a, b) => Math.max(a, b), NaN);
-        return Number.isFinite(worseInc) ? Math.min(100, (worseInc / 400) * 100) : 0;
-      })();
+      const ringPct = gAll === "—" ? 0 : TestResults.ringPercent([downInc, upInc, biInc]);
       el.gradeOverallCard.style.setProperty("--ring-pct", String(ringPct));
     }
 

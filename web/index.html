@@ -4,9 +4,6 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Bufferbloat Test</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/style.css" />
   <script src="/results.js" defer></script>
   <script src="/app.js" defer></script>
@@ -62,7 +59,7 @@
         </fieldset>
         <label class="repeat-option" for="udpProbes">
           <input id="udpProbes" type="checkbox" aria-describedby="udpHelp" />
-          <span><strong>UDP probes (100 kbps)</strong><span id="udpHelp">Off by default — needs server -udp-listen :8081. Via HTTP-proxied UDP ping (browser cannot send raw UDP).</span></span>
+          <span><strong>UDP probes (server loopback)</strong><span id="udpHelp">Off by default — needs server -udp-listen :8081. Measures the server's local UDP echo; use CLI -udp for path probes.</span></span>
         </label>
         <p id="testCost" class="field-help">Tests use your connection at full speed. Keep this tab visible.</p>
       </details>

@@ -16,11 +16,21 @@ func Run(ctx context.Context, addr string) error {
 	if err != nil {
 		return err
 	}
+	return Serve(ctx, pc)
+}
+
+// Serve echoes datagrams on an already-bound PacketConn until ctx is cancelled.
+func Serve(ctx context.Context, pc net.PacketConn) error {
 	defer pc.Close()
+	done := make(chan struct{})
 	go func() {
-		<-ctx.Done()
-		pc.Close()
+		select {
+		case <-ctx.Done():
+			_ = pc.Close()
+		case <-done:
+		}
 	}()
+	defer close(done)
 	buf := make([]byte, 2048)
 	for {
 		n, from, err := pc.ReadFrom(buf)

@@ -118,6 +118,16 @@
     { grade: "D", max: 400 },
     { grade: "F", max: Infinity },
   ];
+  function gradeForIncrease(ms) {
+    if (!(ms >= 0) || Number.isNaN(ms)) return "—";
+    let idx = GRADE_THRESHOLDS.findIndex(t => ms < t.max);
+    if (idx === -1) idx = GRADE_THRESHOLDS.length - 1;
+    return GRADE_THRESHOLDS[idx].grade;
+  }
+  function ringPercent(increases) {
+    const worst = increases.filter(v => Number.isFinite(v) && v >= 0).reduce((a, b) => Math.max(a, b), 0);
+    return Math.min(100, (worst / 400) * 100);
+  }
   function gradeInfo(increaseMs) {
     if (!Number.isFinite(increaseMs) || increaseMs < 0) {
       return { grade: "—", color: GRADE_COLORS["—"], nextGrade: null, marginMs: null, label: "—" };
@@ -133,7 +143,7 @@
     const margin = cur.max - increaseMs;
     return { grade: cur.grade, color: GRADE_COLORS[cur.grade], nextGrade: next.grade, marginMs: margin, label: margin.toFixed(1) + " ms before " + next.grade };
   }
-  const api = { jitterMs, liveRate, fields, quality, recovery, csv, readHistory, calibrationStatus, saturationWarnings, summarize, GRADE_COLORS, gradeColor, gradeInfo };
+  const api = { jitterMs, liveRate, fields, quality, recovery, csv, readHistory, calibrationStatus, saturationWarnings, summarize, GRADE_COLORS, gradeColor, gradeForIncrease, ringPercent, gradeInfo };
   if (typeof module !== "undefined") module.exports = api;
   else globalThis.TestResults = api;
 })();
