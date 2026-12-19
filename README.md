@@ -170,14 +170,15 @@ build host and the binary matches the target architecture:
 
 ```bash
 cp feeds.conf.default feeds.conf
-echo 'src-git my https://github.com/danpawlik/custom-bufferbloat.git' >> feeds.conf
-./scripts/feeds update my && ./scripts/feeds install -a
-make -j1 V=s package/feeds/my/bufferbloat-test/compile
-# result: bin/packages/<arch>/my/bufferbloat-test-<version>.apk
+echo 'src-git custom_bufferbloat https://github.com/danpawlik/custom-bufferbloat.git' >> feeds.conf
+./scripts/feeds update custom_bufferbloat packages && ./scripts/feeds install -a
+make -j1 V=s package/feeds/custom_bufferbloat/bufferbloat-test/compile
+# result: bin/packages/<arch>/custom_bufferbloat/bufferbloat-test-<version>.apk
 ```
 
-The `packages` feed must be available (it provides `lang/golang`). For the `scp` path
-above, cross-compile first:
+The `packages` feed must be updated and installed too (it provides `lang/golang`).
+Updating only `custom_bufferbloat` leaves `feeds/packages/lang/golang/golang-package.mk` missing.
+For the `scp` path above, cross-compile first:
 
 ```bash
 GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bufferbloat-test/files/usr/bin/bufferbloat-test ./cmd/server

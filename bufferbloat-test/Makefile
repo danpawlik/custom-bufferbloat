@@ -2,9 +2,9 @@
 #
 # Use as a feed:
 #   cp feeds.conf.default feeds.conf
-#   echo 'src-git my https://github.com/danpawlik/custom-bufferbloat.git' >> feeds.conf
-#   ./scripts/feeds update my && ./scripts/feeds install -a
-#   make package/feeds/my/bufferbloat-test/compile V=s
+#   echo 'src-git custom_bufferbloat https://github.com/danpawlik/custom-bufferbloat.git' >> feeds.conf
+#   ./scripts/feeds update custom_bufferbloat packages && ./scripts/feeds install -a
+#   make package/feeds/custom_bufferbloat/bufferbloat-test/compile V=s
 #
 # Builds the Go binary with the OpenWrt golang/host toolchain (from the
 # packages feed), so no Go is needed on the build host and the result
